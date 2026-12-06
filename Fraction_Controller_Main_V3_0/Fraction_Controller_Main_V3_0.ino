@@ -127,9 +127,9 @@ int last_print = 0;
 
 void setup()
 {
-  AlfredoDShot::releaseBootloader(PIN_ESC_L);  // must be first, see AlfredoDShot.h pulls signal low to reset esc
-  AlfredoDShot::releaseBootloader(PIN_ESC_R);  // must be first, see AlfredoDShot.h
-  AlfredoDShot::releaseBootloader(PIN_ESC_W);  // must be first, see AlfredoDShot.h
+  AlfredoDShot::releaseBootloader(PIN_ESC_L, 0);     // pull low, don't wait
+  AlfredoDShot::releaseBootloader(PIN_ESC_R, 0);
+  AlfredoDShot::releaseBootloader(PIN_ESC_W, 2500);  // one shared 2.5 s wait
   Serial.begin(115200);
   Serial.println("Boot");
   ArduinoOTA.setHostname("esp32-ap"); //wifi ota config
