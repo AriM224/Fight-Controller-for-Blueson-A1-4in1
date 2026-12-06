@@ -144,10 +144,6 @@ void setup()
   Serial.println("Boot");
   ArduinoOTA.setHostname("esp32-ap"); //wifi ota config
   ArduinoOTA.setPassword(password); //enter this if window opens in arduino IDE asking for pswrd
-  // An OTA upload blocks loop() for many seconds, which would trip the watchdog in the
-  // middle of the upload. Turn it off for the upload and back on if the upload fails.
-  ArduinoOTA.onStart([]() { esp_task_wdt_delete(NULL); });
-  ArduinoOTA.onError([](ota_error_t error) { esp_task_wdt_add(NULL); });
   WiFi.softAP(ssid, password);
   logUdp.begin(LOG_PORT);
   ArduinoOTA.begin();  //starts ota
@@ -183,7 +179,9 @@ void start_watchdog()
 
 void loop()
 {
+  esp_task_wdt_delete(NULL);   // OTA's password check can take >1 s inside handle()
   ArduinoOTA.handle();
+  esp_task_wdt_add(NULL);
   update_channels();
   update_arm_switch();   // starts / stops the ESCs from the arm switch
   update_motors();
