@@ -3,6 +3,16 @@ void update_motors()
 
   if ((esp_timer_get_time() - motor_update) < 500) return;
   motor_update = esp_timer_get_time();
+
+  // Disarmed: DShot is not running (signal lines are held low), so send nothing.
+  if (!escs_running)
+  {
+    motor_L = 0;
+    motor_R = 0;
+    motor_W = 0;
+    return;
+  }
+
 	int thr  = duty[2];  // whichever channels you use
 	int steer = duty[1];
 	int wep = duty[3];

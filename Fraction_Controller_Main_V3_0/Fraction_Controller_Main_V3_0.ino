@@ -23,6 +23,7 @@ while ($true) { [Text.Encoding]::ASCII.GetString($u.Receive([ref]$ep)) }
 #include <ArduinoOTA.h>
 #include <Arduino.h>
 #include <EEPROM.h>
+#include <new>   // placement new, used by reset_esc() in the Arm_Switch tab
 
 
 
@@ -96,6 +97,17 @@ AlfredoDShot esc_R;
 AlfredoDShot esc_L;
 AlfredoDShot esc_W;
 
+//------Arm switch config (logic is in the Arm_Switch tab)--------
+const int ARM_CHANNEL = 4;                 // radio channel with the arm switch (1-based, same as duty[]). 1, 2, 3 and 5 are already used.
+const int ARM_ON_ABOVE = 50;               // duty[] above this = switch ON (about 1750 us or more). A centred stick / unused channel reads OFF.
+const uint32_t ESC_LOW_HOLD_MS = 2500;     // how long the signal lines must be held low before DShot starts (AM32 bootloader, see AlfredoDShot.h)
+const uint32_t ARM_OFF_DEBOUNCE_MS = 200;  // switch must read OFF this long before we disarm
+#define REQUIRE_WEAPON_ZERO_TO_ARM 1       // 1 = will not start the ESCs while the weapon stick is up. 0 = arm regardless
+bool escs_running = false;                 // true once DShot is started (armed)
+uint32_t lines_low_since = 0;              // millis() when the signal lines were pulled low
+uint32_t switch_off_since = 0;             // millis() when the switch first read OFF while armed (0 = not off)
+const char *arm_note = "";                 // short reason shown in the status print
+
 //=============GLOBAL VARIABLES==================
 //--------reciever----------
 int pwm[NUM_CHANNELS+1]; //list values from 1000-2000
@@ -127,9 +139,7 @@ int last_print = 0;
 
 void setup()
 {
-  AlfredoDShot::releaseBootloader(PIN_ESC_L, 0);     // pull low, don't wait
-  AlfredoDShot::releaseBootloader(PIN_ESC_R, 0);
-  AlfredoDShot::releaseBootloader(PIN_ESC_W, 2500);  // one shared 2.5 s wait
+  hold_escs_low();   // pull the ESC signal lines low and leave them there. DShot starts from the arm switch, see Arm_Switch tab
   Serial.begin(115200);
   Serial.println("Boot");
   ArduinoOTA.setHostname("esp32-ap"); //wifi ota config
@@ -147,9 +157,7 @@ void setup()
 
   crsf.begin(crsfSerial); // defaults to CRSF_ADDRESS_FLIGHT_CONTROLLER
   crsf.setDeviceName("AlfredoCRSF"); // answer device discovery pings
-  esc_R.begin(PIN_ESC_R, DSHOT600, true, MOTOR_POLES); //initialized dshot to a defined pin (pin 1 = M1)
-  esc_L.begin(PIN_ESC_L, DSHOT600, true, MOTOR_POLES);
-  esc_W.begin(PIN_ESC_W, DSHOT600, true, MOTOR_POLES);
+  // esc_R / esc_L / esc_W .begin() now happens in start_escs() when the arm switch is flipped
 
   start_watchdog();  // keep last: only code that runs after this point is watched
 }
@@ -177,6 +185,7 @@ void loop()
 {
   ArduinoOTA.handle();
   update_channels();
+  update_arm_switch();   // starts / stops the ESCs from the arm switch
   update_motors();
   get_telem();    // read the latest values the ESCs sent back
   send_telem();   // forward them to the TX over ELRS
@@ -210,6 +219,7 @@ void print_status()
   }
 
   // --- Current status ---
+  print_arm_state();
   Log.printf("Throttle  L:%d  R:%d  W:%d%s\n",
              motor_L, motor_R, motor_W, wep_reversed ? " (W reversed)" : "");
 
